@@ -3,22 +3,32 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Una lección diaria de Un Curso de Milagros, con audio e imagen." />
   <title>Diario de estudio</title>
   <link rel="stylesheet" href="style.css">
   <link rel="shortcut icon" href="https://img.icons8.com/color/48/storytelling.png" type="image/x-icon">
-  
 </head>
 <body>
-  
-  <div id="content">
+
+  <main id="content">
     <h1>Un Curso de Milagros</h1>
-    <div>
-    <img id="dailyImage" src="" alt="Imagen diaria" />
-    <audio id="dailyAudio" controls></audio>
+
+    <div class="lesson">
+      <h2 id="lessonTitle">Lección diaria</h2>
+      <p id="lessonDate" class="lesson-date"></p>
+
+      <img id="dailyImage" alt="Imagen diaria" hidden />
+      <p id="message" class="message" role="status" hidden></p>
+      <audio id="dailyAudio" controls preload="metadata" hidden></audio>
     </div>
-    <h3>Lección diaria</h3>
-  </div>
-  
+
+    <nav class="lesson-nav" aria-label="Cambiar de lección">
+      <button id="prevButton" type="button" aria-label="Lección anterior">&#8592;</button>
+      <button id="todayButton" type="button" hidden>Volver a hoy</button>
+      <button id="nextButton" type="button" aria-label="Lección siguiente">&#8594;</button>
+    </nav>
+  </main>
+
   <script src="script.js"></script>
 </body>
 </html>
