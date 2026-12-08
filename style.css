@@ -87,7 +87,7 @@ svg text {
   min-height: 100vh;
   min-height: 100dvh;
   margin: 0 auto;
-  padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 16px);
+  padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 12px);
 }
 
 /* ---------- Barra superior ---------- */
@@ -302,7 +302,7 @@ svg text {
   line-height: 1.4;
 }
 
-.lesson-name[hidden] { display: flex; visibility: hidden; }
+.lesson-name[hidden] { display: flex !important; visibility: hidden; }
 
 /* "Volver a la lección de hoy" va encima de la imagen: no cambia el tamaño de la tarjeta */
 #todayButton {
@@ -413,8 +413,8 @@ svg text {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 68px;
-  height: 68px;
+  width: 60px;
+  height: 60px;
   border-radius: 50%;
   background: var(--accent);
   color: var(--on-accent);
@@ -424,8 +424,8 @@ svg text {
 .play-button:active { transform: scale(0.94); }
 
 .play-button svg {
-  width: 30px;
-  height: 30px;
+  width: 26px;
+  height: 26px;
   fill: currentColor;
   stroke: none;
 }
@@ -667,7 +667,7 @@ svg text {
 /* ---------- Pantallas pequeñas en altura ---------- */
 @media (max-height: 700px) {
   :root { --media-h: 30vh; --media-h: 30dvh; }
-  .play-button { width: 58px; height: 58px; }
+  .play-button { width: 54px; height: 54px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -212,6 +212,27 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
   window.addEventListener('resize', ajustarNombre);
+
+  // La imagen crece hasta llenar el espacio libre, de modo que los controles del
+  // audio quedan justo encima del menú de abajo. La tarjeta mide lo mismo en
+  // todas las lecciones, así que basta con calcularlo al abrir y al girar el móvil.
+  const HUECO_SOBRE_MENU = 14;
+  function ajustarAltoImagen() {
+    if (vista !== 'hoy') return;
+    const raiz = document.documentElement;
+    const media = el.tarjeta.querySelector('.lesson-media');
+    const controles = document.querySelector('.player .controls');
+    const menu = document.querySelector('.tabbar');
+    if (!media || !controles || !menu) return;
+    const altoActual = media.getBoundingClientRect().height;
+    const sobra = menu.getBoundingClientRect().top - HUECO_SOBRE_MENU
+      - (controles.getBoundingClientRect().bottom + window.scrollY);
+    const ancho = el.tarjeta.clientWidth;
+    const alto = Math.round(Math.min(Math.max(altoActual + sobra, 180), ancho * 1.25));
+    raiz.style.setProperty('--media-h', `${alto}px`);
+  }
+  window.addEventListener('resize', () => requestAnimationFrame(ajustarAltoImagen));
+  if (document.fonts) document.fonts.ready.then(ajustarAltoImagen);
   if (document.fonts) document.fonts.ready.then(ajustarNombre);
 
   function cambiarLeccion(n) {
@@ -567,7 +588,7 @@ document.addEventListener('DOMContentLoaded', () => {
       else t.removeAttribute('aria-current');
     }
     for (const v of ['hoy', 'lecciones', 'progreso']) $(`view-${v}`).hidden = v !== nueva;
-    if (nueva === 'hoy') ajustarNombre();
+    if (nueva === 'hoy') { ajustarNombre(); ajustarAltoImagen(); }
     window.scrollTo(0, 0);
     if (nueva === 'lecciones') pintarRejilla(); // centra la lección de hoy
     if (nueva === 'progreso') pintarProgreso();
@@ -774,6 +795,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // ----- Arranque -----
   pintarCabecera();
   mostrar(actual); // número y fecha al instante; imagen y audio en cuanto llegan los datos
+  ajustarAltoImagen();
 
   fetch('data.json', { cache: 'no-cache' })
     .then((r) => {
@@ -785,6 +807,7 @@ document.addEventListener('DOMContentLoaded', () => {
       cargado = true;
       comprobarDia();
       mostrar(actual);
+      ajustarAltoImagen();
     })
     .catch((error) => {
       console.error('Error al cargar data.json:', error);
