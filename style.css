@@ -144,7 +144,20 @@ svg text {
 .lesson-card.changing { opacity: 0.4; }
 
 .lesson-media {
+  position: relative;
   background: #FFFFFF; /* los dibujos tienen fondo blanco, también en modo oscuro */
+}
+
+/* Degradado entre la imagen y el texto de la tarjeta */
+.lesson-media:has(#dailyImage:not([hidden]))::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 32%;
+  background: linear-gradient(to bottom, transparent, var(--surface) 92%);
+  pointer-events: none;
 }
 
 #dailyImage {
@@ -152,8 +165,82 @@ svg text {
   width: 100%;
   max-height: 39vh;
   max-height: 39dvh;
-  object-fit: contain;
+  object-fit: cover;
+  object-position: center 30%;
+  cursor: zoom-in;
 }
+
+/* ---------- Visor de la imagen a pantalla completa ---------- */
+.visor {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: rgba(14, 11, 26, 0.96);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.visor[hidden] { display: none; }
+
+.visor img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  transform-origin: center center;
+  will-change: transform;
+  -webkit-user-drag: none;
+}
+
+.visor img.animar { transition: transform 0.22s ease; }
+
+.visor-cerrar {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 12px);
+  right: 12px;
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.14);
+  color: #FFFFFF;
+  cursor: pointer;
+}
+
+.visor-cerrar svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.visor-ayuda {
+  position: absolute;
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom) + 20px);
+  margin: 0;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #FFFFFF;
+  font-size: 0.8rem;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  transition: opacity 0.4s;
+  pointer-events: none;
+}
+
+.visor-ayuda.oculta { opacity: 0; }
 
 .image-placeholder {
   display: flex;

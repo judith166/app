@@ -15,7 +15,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
   <link rel="preconnect" href="https://res.cloudinary.com" />
-  <link rel="stylesheet" href="style.css?v=5" />
+  <link rel="stylesheet" href="style.css?v=6" />
 </head>
 <body>
   <div class="app">
@@ -32,7 +32,7 @@
       <section id="view-hoy" class="view" aria-label="Lección">
         <article id="lessonCard" class="lesson-card">
           <div class="lesson-media">
-            <img id="dailyImage" alt="" hidden />
+            <img id="dailyImage" alt="" title="Toca para ampliar" hidden />
             <div id="imagePlaceholder" class="image-placeholder" hidden>
               <span id="placeholderNumber"></span>
             </div>
@@ -150,6 +150,15 @@
     <div id="toast" class="toast" role="status" hidden></div>
   </div>
 
-  <script src="script.js?v=5"></script>
+  <!-- Imagen ampliada: pellizcar o tocar dos veces para hacer zoom -->
+  <div id="visor" class="visor" role="dialog" aria-modal="true" aria-label="Imagen ampliada" hidden>
+    <img id="visorImagen" alt="" draggable="false" />
+    <button id="visorCerrar" class="visor-cerrar" type="button" aria-label="Cerrar imagen">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+    <p id="visorAyuda" class="visor-ayuda">Pellizca o toca dos veces para hacer zoom</p>
+  </div>
+
+  <script src="script.js?v=6"></script>
 </body>
 </html>
