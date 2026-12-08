@@ -230,8 +230,167 @@ document.addEventListener('DOMContentLoaded', () => {
     if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) cambiarLeccion(dx > 0 ? actual - 1 : actual + 1);
   });
 
+  // ----- Visor de la imagen a pantalla completa, con zoom -----
+  const visor = $('visor');
+  const visorImg = $('visorImagen');
+  const visorAyuda = $('visorAyuda');
+  const ZOOM_MAX = 5;
+  const punteros = new Map();
+  let zoom = 1, despX = 0, despY = 0;
+  let pellizco = null;       // estado al empezar a pellizcar con dos dedos
+  let arrastre = null;       // estado al empezar a mover con un dedo
+  let ultimoToque = 0, seMovio = false;
+
+  const visorAbierto = () => !visor.hidden;
+  // En el visor se carga la imagen más grande para que el zoom se vea nítido
+  const urlGrande = (url) => url.replace(/\bw_900\b/, 'w_2000');
+
+  function limitarZoom() {
+    zoom = Math.min(Math.max(zoom, 1), ZOOM_MAX);
+    if (zoom === 1) { despX = 0; despY = 0; return; }
+    const maxX = Math.max(0, (visorImg.offsetWidth * zoom - visor.clientWidth) / 2);
+    const maxY = Math.max(0, (visorImg.offsetHeight * zoom - visor.clientHeight) / 2);
+    despX = Math.min(Math.max(despX, -maxX), maxX);
+    despY = Math.min(Math.max(despY, -maxY), maxY);
+  }
+
+  function pintarZoom(animar = false) {
+    visorImg.classList.toggle('animar', animar);
+    visorImg.style.transform = `translate(${despX}px, ${despY}px) scale(${zoom})`;
+  }
+
+  // Punto de la pantalla, medido desde el centro del visor
+  function desdeCentro(x, y) {
+    const r = visor.getBoundingClientRect();
+    return { x: x - r.left - r.width / 2, y: y - r.top - r.height / 2 };
+  }
+
+  // Cambia el zoom manteniendo fijo el punto (cx, cy) bajo el dedo
+  function zoomEn(nuevo, cx, cy, base = { zoom, despX, despY }) {
+    const z = Math.min(Math.max(nuevo, 1), ZOOM_MAX);
+    despX = cx - (cx - base.despX) * (z / base.zoom);
+    despY = cy - (cy - base.despY) * (z / base.zoom);
+    zoom = z;
+    limitarZoom();
+  }
+
+  function abrirVisor() {
+    if (!el.imagen.getAttribute('src') || el.imagen.hidden) return;
+    zoom = 1; despX = 0; despY = 0;
+    punteros.clear(); pellizco = null; arrastre = null;
+    visorImg.src = el.imagen.src;
+    visorImg.alt = el.imagen.alt;
+    pintarZoom();
+    const grande = urlGrande(el.imagen.src);
+    if (grande !== el.imagen.src) {
+      const pre = new Image();
+      pre.onload = () => { if (visorAbierto()) visorImg.src = grande; };
+      pre.src = grande;
+    }
+    visor.hidden = false;
+    visorAyuda.classList.remove('oculta');
+    setTimeout(() => visorAyuda.classList.add('oculta'), 2500);
+    history.pushState({ visor: true }, '');
+    $('visorCerrar').focus({ preventScroll: true });
+  }
+
+  function cerrarVisor() {
+    if (!visorAbierto()) return;
+    visor.hidden = true;
+    visorImg.removeAttribute('src');
+    el.imagen.focus({ preventScroll: true });
+  }
+
+  // El botón "atrás" del móvil cierra el visor en vez de salir de la app
+  window.addEventListener('popstate', cerrarVisor);
+  const pedirCierre = () => { if (history.state && history.state.visor) history.back(); else cerrarVisor(); };
+
+  el.imagen.addEventListener('click', abrirVisor);
+  $('visorCerrar').addEventListener('click', pedirCierre);
+
+  visor.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('.visor-cerrar')) return;
+    try { visor.setPointerCapture(e.pointerId); } catch { /* sin captura también funciona */ }
+    punteros.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    seMovio = false;
+    if (punteros.size === 2) {
+      const [a, b] = [...punteros.values()];
+      const medio = desdeCentro((a.x + b.x) / 2, (a.y + b.y) / 2);
+      pellizco = { dist: Math.hypot(a.x - b.x, a.y - b.y), medio, zoom, despX, despY };
+      arrastre = null;
+    } else if (punteros.size === 1) {
+      arrastre = { x: e.clientX, y: e.clientY, despX, despY };
+    }
+  });
+
+  visor.addEventListener('pointermove', (e) => {
+    if (!punteros.has(e.pointerId)) return;
+    punteros.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pellizco && punteros.size >= 2) {
+      const [a, b] = [...punteros.values()];
+      const dist = Math.hypot(a.x - b.x, a.y - b.y);
+      const medio = desdeCentro((a.x + b.x) / 2, (a.y + b.y) / 2);
+      zoomEn(pellizco.zoom * (dist / pellizco.dist), pellizco.medio.x, pellizco.medio.y, pellizco);
+      despX += medio.x - pellizco.medio.x;
+      despY += medio.y - pellizco.medio.y;
+      limitarZoom();
+      seMovio = true;
+      pintarZoom();
+    } else if (arrastre) {
+      const dx = e.clientX - arrastre.x, dy = e.clientY - arrastre.y;
+      if (Math.hypot(dx, dy) > 6) seMovio = true;
+      if (zoom > 1) {
+        despX = arrastre.despX + dx;
+        despY = arrastre.despY + dy;
+        limitarZoom();
+        pintarZoom();
+      }
+    }
+  });
+
+  function soltar(e) {
+    if (!punteros.has(e.pointerId)) return;
+    const p = punteros.get(e.pointerId);
+    punteros.delete(e.pointerId);
+    if (punteros.size < 2) pellizco = null;
+    if (punteros.size === 1) {
+      // Queda un dedo: sigue moviendo desde donde está
+      const [resto] = [...punteros.values()];
+      arrastre = { x: resto.x, y: resto.y, despX, despY };
+      return;
+    }
+    arrastre = null;
+    if (e.type !== 'pointerup' || seMovio) return;
+    // Doble toque: acerca donde se toca, o vuelve al tamaño normal
+    const ahora = Date.now();
+    if (ahora - ultimoToque < 320) {
+      ultimoToque = 0;
+      if (zoom > 1) { zoom = 1; limitarZoom(); }
+      else { const c = desdeCentro(p.x, p.y); zoomEn(2.5, c.x, c.y); }
+      pintarZoom(true);
+    } else {
+      ultimoToque = ahora;
+    }
+  }
+  visor.addEventListener('pointerup', soltar);
+  visor.addEventListener('pointercancel', soltar);
+
+  // Rueda del ratón en el ordenador
+  visor.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const c = desdeCentro(e.clientX, e.clientY);
+    zoomEn(zoom * Math.exp(-e.deltaY * 0.0015), c.x, c.y);
+    pintarZoom();
+  }, { passive: false });
+
+  window.addEventListener('resize', () => { if (visorAbierto()) { limitarZoom(); pintarZoom(); } });
+
   // Flechas del teclado
   document.addEventListener('keydown', (e) => {
+    if (visorAbierto()) {
+      if (e.key === 'Escape') pedirCierre();
+      return;
+    }
     if (vista !== 'hoy' || (e.target instanceof Element && e.target.closest('input, textarea, select'))) return;
     if (e.key === 'ArrowLeft') cambiarLeccion(actual - 1);
     if (e.key === 'ArrowRight') cambiarLeccion(actual + 1);
