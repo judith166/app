@@ -3,17 +3,18 @@
 // la copia guardada si no hay conexión. Así nunca se queda con datos viejos.
 // La lección del día la calcula script.js con la fecha del móvil, no la guarda aquí.
 
-const CACHE = 'ucdm-diario-v4';
+const CACHE = 'ucdm-diario-v5';
 const ARCHIVOS = [
   './',
   'index.html',
-  'style.css?v=4',
-  'script.js?v=4',
+  'style.css?v=5',
+  'script.js?v=5',
   'data.json',
   'manifest.webmanifest',
   'icons/icon-192.png',
   'icons/icon-512.png',
   'icons/apple-touch-icon.png',
+  'icons/badge-96.png',
 ];
 
 self.addEventListener('install', (event) => {
@@ -49,4 +50,40 @@ self.addEventListener('fetch', (event) => {
         (peticion.mode === 'navigate' ? caches.match('./') : Response.error())
       )
   );
+});
+
+// ---------- Aviso diario ----------
+// La tarea de GitHub (.github/workflows/aviso-diario.yml) envía cada mañana un mensaje
+// con el número y el nombre de la lección. Aquí se muestra como notificación.
+self.addEventListener('push', (event) => {
+  let aviso = {};
+  try {
+    aviso = event.data ? event.data.json() : {};
+  } catch {
+    aviso = { body: event.data ? event.data.text() : '' };
+  }
+  event.waitUntil(
+    self.registration.showNotification(aviso.title || 'Tu lección de hoy', {
+      body: aviso.body || 'Abre la app para escuchar la lección del día.',
+      icon: 'icons/icon-192.png',
+      badge: 'icons/badge-96.png',
+      tag: 'leccion-del-dia',
+      renotify: true,
+      data: { url: aviso.url || './' },
+    })
+  );
+});
+
+// Al tocar la notificación: abre la app (o la trae al frente) en la lección de HOY
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil((async () => {
+    const ventanas = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const abierta = ventanas.find((v) => v.url.startsWith(self.registration.scope));
+    if (abierta) {
+      abierta.postMessage({ tipo: 'ir-a-hoy' });
+      return abierta.focus();
+    }
+    return self.clients.openWindow(self.registration.scope);
+  })());
 });

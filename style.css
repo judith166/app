@@ -568,3 +568,63 @@ svg text {
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
 }
+
+/* ---------- Aviso diario ---------- */
+.reminder {
+  padding: 16px;
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.reminder-text {
+  margin: 0 0 10px;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.reminder-status {
+  margin: 0 0 12px;
+  font-size: 0.85rem;
+  color: var(--accent-text);
+}
+
+.reminder-status:empty { display: none; }
+
+.primary-button {
+  width: 100%;
+  padding: 12px 16px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+.reminder-code { margin-top: 16px; }
+
+.reminder-code textarea {
+  width: 100%;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--text-2);
+  font: 0.72rem/1.4 ui-monospace, monospace;
+  resize: none;
+  word-break: break-all;
+}
+
+.reminder-code .pill-button { margin-top: 8px; }
+
+.reminder-actions {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 12px;
+}
+
+.text-link {
+  padding: 6px 0;
+  font-size: 0.85rem;
+  color: var(--accent-text);
+  text-decoration: underline;
+}

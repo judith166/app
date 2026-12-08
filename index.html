@@ -15,7 +15,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
   <link rel="preconnect" href="https://res.cloudinary.com" />
-  <link rel="stylesheet" href="style.css?v=4" />
+  <link rel="stylesheet" href="style.css?v=5" />
 </head>
 <body>
   <div class="app">
@@ -112,6 +112,22 @@
         <h3 class="section-title">Favoritas</h3>
         <ul id="favoritesList" class="fav-list"></ul>
         <p id="favoritesEmpty" class="empty">Marca una lección con el corazón para guardarla aquí.</p>
+        <h3 class="section-title">Aviso diario</h3>
+        <div class="reminder">
+          <p class="reminder-text">Recibe cada mañana, a las 8:30, una notificación con la lección del día.</p>
+          <p id="reminderStatus" class="reminder-status" role="status"></p>
+          <button id="reminderButton" class="primary-button" type="button">Activar aviso diario</button>
+          <div id="reminderCode" class="reminder-code" hidden>
+            <p class="reminder-text"><strong>Último paso:</strong> copia este código de activación y envíalo para guardarlo en el servidor de avisos.</p>
+            <textarea id="reminderCodeText" readonly rows="3" aria-label="Código de activación"></textarea>
+            <button id="copyCodeButton" class="pill-button" type="button">Copiar código</button>
+          </div>
+          <div class="reminder-actions">
+            <button id="testReminderButton" class="text-link" type="button" hidden>Probar notificación</button>
+            <button id="disableReminderButton" class="text-link" type="button" hidden>Desactivar aviso</button>
+          </div>
+        </div>
+
         <p class="footnote">Tu progreso se guarda solo en este dispositivo.</p>
       </section>
     </main>
@@ -134,6 +150,6 @@
     <div id="toast" class="toast" role="status" hidden></div>
   </div>
 
-  <script src="script.js?v=4"></script>
+  <script src="script.js?v=5"></script>
 </body>
 </html>
