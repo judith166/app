@@ -121,7 +121,7 @@ document.addEventListener('DOMContentLoaded', () => {
     audio: $('dailyAudio'), barra: $('seek'), tiempo: $('currentTime'), duracion: $('duration'),
     notaContinuar: $('resumeNote'), play: $('playButton'), iconoPlay: $('playIcon'), iconoPausa: $('pauseIcon'),
     atras: $('backButton'), adelante: $('forwardButton'), velocidad: $('speedButton'), favorita: $('favButton'),
-    compartir: $('shareButton'), mensaje: $('message'), aviso: $('toast'),
+    mensaje: $('message'), aviso: $('toast'),
     rejilla: $('lessonGrid'), listaFavs: $('favoritesList'), sinFavs: $('favoritesEmpty'),
   };
 
@@ -369,7 +369,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  // ----- Favoritas y compartir -----
+  // ----- Favoritas -----
   function pintarFavorita() {
     const es = guardado.favoritas.includes(actual);
     el.favorita.setAttribute('aria-pressed', String(es));
@@ -385,25 +385,6 @@ document.addEventListener('DOMContentLoaded', () => {
     avisar(i >= 0 ? 'Quitada de favoritas' : 'Guardada en favoritas');
   });
 
-  el.compartir.addEventListener('click', async () => {
-    const url = new URL(location.pathname, location.origin);
-    url.searchParams.set('leccion', actual);
-    const titulo = `Un Curso de Milagros · Lección ${actual}`;
-    const nombre = datos[actual]?.title;
-    if (navigator.share) {
-      try {
-        await navigator.share({ title: titulo, text: nombre ? `${titulo}: ${nombre}` : titulo, url: url.href });
-      } catch { /* cancelado */ }
-      return;
-    }
-    try {
-      await navigator.clipboard.writeText(url.href);
-      avisar('Enlace copiado');
-    } catch {
-      avisar('No se ha podido copiar el enlace');
-    }
-  });
-
   // ----- Pestañas -----
   const pestanas = document.querySelectorAll('.tab');
   function cambiarVista(nueva) {
@@ -413,7 +394,6 @@ document.addEventListener('DOMContentLoaded', () => {
       else t.removeAttribute('aria-current');
     }
     for (const v of ['hoy', 'lecciones', 'progreso']) $(`view-${v}`).hidden = v !== nueva;
-    el.compartir.hidden = nueva !== 'hoy';
     window.scrollTo(0, 0);
     if (nueva === 'lecciones') pintarRejilla(); // centra la lección de hoy
     if (nueva === 'progreso') pintarProgreso();
