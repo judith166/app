@@ -1,116 +1,532 @@
 // Un Curso de Milagros: una lección por día del año (1 de enero = lección 1).
 // data.json está organizado por número de lección, así sirve para cualquier año.
+//
+// IMPORTANTE: al abrir la app siempre se muestra la lección que toca HOY.
+// - La lección se calcula con la fecha del dispositivo, nunca se recuerda la última vista.
+// - Solo un enlace compartido (?leccion=N) abre otra lección, y el parámetro se borra al leerlo.
+// - Si la app queda abierta o en segundo plano y cambia el día, salta sola a la nueva lección.
 
 const TOTAL_LECCIONES = 365;
+const CLAVE_GUARDADO = 'ucdm-diario-v1';
+const VELOCIDADES = [1, 1.25, 1.5, 0.75];
+const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio',
+  'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 
-// Número de lección que corresponde a una fecha (día del año, 1..365).
-// En años bisiestos el 31 de diciembre es el día 366: se muestra la lección 365.
+// ---------- Fechas ----------
+
+// Las lecciones siguen el calendario de un año no bisiesto: el 1 de marzo es siempre
+// la lección 60 y el 31 de diciembre la 365. El 29 de febrero repite la lección 59.
+const UN_DIA = 86400000;
+const diaDelAnio = (mes, dia) => Math.round((Date.UTC(2025, mes, dia) - Date.UTC(2025, 0, 1)) / UN_DIA) + 1;
+
 function leccionDeFecha(fecha) {
-  const inicioAnio = new Date(fecha.getFullYear(), 0, 1);
-  const hoy = new Date(fecha.getFullYear(), fecha.getMonth(), fecha.getDate());
-  const dia = Math.round((hoy - inicioAnio) / 86400000) + 1;
-  return Math.min(dia, TOTAL_LECCIONES);
+  const mes = fecha.getMonth();
+  const dia = mes === 1 ? Math.min(fecha.getDate(), 28) : fecha.getDate();
+  return diaDelAnio(mes, dia);
 }
 
-// Lleva cualquier número al rango 1..365 (de la 1 hacia atrás se pasa a la 365).
-function ajustar(n) {
-  return ((n - 1 + TOTAL_LECCIONES) % TOTAL_LECCIONES) + 1;
+// Fecha de este año en la que toca una lección
+function fechaDeLeccion(n) {
+  const base = new Date(Date.UTC(2025, 0, n));
+  return new Date(new Date().getFullYear(), base.getUTCMonth(), base.getUTCDate());
 }
 
-// Lección pedida en la dirección, por ejemplo index.html?leccion=25
-function leccionDeLaUrl() {
-  const n = parseInt(new URLSearchParams(location.search).get('leccion'), 10);
+const claveDia = (fecha) =>
+  `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, '0')}-${String(fecha.getDate()).padStart(2, '0')}`;
+
+function textoFecha(fecha, conDiaSemana = true) {
+  const opciones = conDiaSemana ? { weekday: 'long', day: 'numeric', month: 'long' } : { day: 'numeric', month: 'long' };
+  const texto = fecha.toLocaleDateString('es-ES', opciones);
+  return texto.charAt(0).toUpperCase() + texto.slice(1);
+}
+
+function formatoTiempo(segundos) {
+  if (!isFinite(segundos) || segundos < 0) segundos = 0;
+  const m = Math.floor(segundos / 60);
+  const s = Math.floor(segundos % 60);
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+const ajustar = (n) => ((n - 1 + TOTAL_LECCIONES) % TOTAL_LECCIONES) + 1;
+
+// Lee ?leccion=N de un enlace compartido y lo quita de la dirección,
+// para que al recargar o volver a abrir se vea otra vez la lección de hoy.
+function leerLeccionDelEnlace() {
+  const url = new URL(location.href);
+  const n = parseInt(url.searchParams.get('leccion'), 10);
+  if (url.searchParams.has('leccion')) {
+    url.searchParams.delete('leccion');
+    history.replaceState(null, '', url);
+  }
   return n >= 1 && n <= TOTAL_LECCIONES ? n : null;
 }
 
-document.addEventListener('DOMContentLoaded', () => {
-  const imagen = document.getElementById('dailyImage');
-  const audio = document.getElementById('dailyAudio');
-  const titulo = document.getElementById('lessonTitle');
-  const fechaTexto = document.getElementById('lessonDate');
-  const mensaje = document.getElementById('message');
-  const botonAnterior = document.getElementById('prevButton');
-  const botonSiguiente = document.getElementById('nextButton');
-  const botonHoy = document.getElementById('todayButton');
+// ---------- Progreso guardado en el dispositivo ----------
 
-  const leccionHoy = leccionDeFecha(new Date());
-  const fechaHoy = new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'long' });
+function cargarGuardado() {
+  try {
+    const g = JSON.parse(localStorage.getItem(CLAVE_GUARDADO)) || {};
+    return {
+      posiciones: g.posiciones || {},
+      escuchadas: g.escuchadas || {},
+      dias: g.dias || [],
+      favoritas: g.favoritas || [],
+      velocidad: VELOCIDADES.includes(g.velocidad) ? g.velocidad : 1,
+    };
+  } catch {
+    return { posiciones: {}, escuchadas: {}, dias: [], favoritas: [], velocidad: 1 };
+  }
+}
+
+const guardado = cargarGuardado();
+
+function guardar() {
+  try {
+    localStorage.setItem(CLAVE_GUARDADO, JSON.stringify(guardado));
+  } catch {
+    // Sin espacio o en modo privado: la app sigue funcionando sin guardar
+  }
+}
+
+function rachas() {
+  const dias = new Set(guardado.dias);
+  // Racha actual: días seguidos hasta hoy (o hasta ayer, si hoy aún no has escuchado)
+  const cursor = new Date();
+  if (!dias.has(claveDia(cursor))) cursor.setDate(cursor.getDate() - 1);
+  let actual = 0;
+  while (dias.has(claveDia(cursor))) {
+    actual++;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  // Mejor racha
+  let mejor = 0, seguidos = 0, anterior = null;
+  for (const d of [...dias].sort()) {
+    const fecha = new Date(d + 'T12:00:00');
+    seguidos = anterior && Math.round((fecha - anterior) / UN_DIA) === 1 ? seguidos + 1 : 1;
+    mejor = Math.max(mejor, seguidos);
+    anterior = fecha;
+  }
+  return { actual, mejor: Math.max(mejor, actual) };
+}
+
+// ---------- App ----------
+
+document.addEventListener('DOMContentLoaded', () => {
+  const $ = (id) => document.getElementById(id);
+  const el = {
+    fechaHoy: $('todayDate'), tarjeta: $('lessonCard'),
+    imagen: $('dailyImage'), hueco: $('imagePlaceholder'), huecoNumero: $('placeholderNumber'),
+    insignia: $('lessonBadge'), fecha: $('lessonDate'), nombre: $('lessonName'),
+    botonHoy: $('todayButton'), anterior: $('prevButton'), siguiente: $('nextButton'),
+    audio: $('dailyAudio'), barra: $('seek'), tiempo: $('currentTime'), duracion: $('duration'),
+    notaContinuar: $('resumeNote'), play: $('playButton'), iconoPlay: $('playIcon'), iconoPausa: $('pauseIcon'),
+    atras: $('backButton'), adelante: $('forwardButton'), velocidad: $('speedButton'), favorita: $('favButton'),
+    compartir: $('shareButton'), mensaje: $('message'), aviso: $('toast'),
+    rejilla: $('lessonGrid'), listaFavs: $('favoritesList'), sinFavs: $('favoritesEmpty'),
+  };
 
   let datos = {};
-  let actual = leccionDeLaUrl() || leccionHoy;
+  let cargado = false;
+  let leccionHoy = leccionDeFecha(new Date());
+  let actual = leerLeccionDelEnlace() || leccionHoy;
+  let vista = 'hoy';
+  let arrastrando = false;
+  let ultimoGuardado = 0;
+
+  // ----- Avisos -----
+  let temporizadorAviso;
+  function avisar(texto) {
+    el.aviso.textContent = texto;
+    el.aviso.hidden = false;
+    clearTimeout(temporizadorAviso);
+    temporizadorAviso = setTimeout(() => { el.aviso.hidden = true; }, 2500);
+  }
 
   function mostrarMensaje(texto) {
-    mensaje.textContent = texto;
-    mensaje.hidden = !texto;
+    el.mensaje.textContent = texto;
+    el.mensaje.hidden = !texto;
+  }
+
+  // ----- Lección -----
+  function pintarCabecera() {
+    el.fechaHoy.textContent = textoFecha(new Date());
   }
 
   function mostrar(n) {
+    guardarPosicion();
     actual = n;
     const leccion = datos[n] || {};
     const esHoy = n === leccionHoy;
 
-    titulo.textContent = `Lección ${n}`;
-    fechaTexto.textContent = esHoy ? `Hoy, ${fechaHoy}` : '';
-    botonHoy.hidden = esHoy;
+    el.insignia.textContent = `Lección ${n} de ${TOTAL_LECCIONES}`;
+    el.fecha.textContent = esHoy ? 'Lección de hoy' : `Lección del ${textoFecha(fechaDeLeccion(n), false)}`;
+    el.nombre.textContent = leccion.title || '';
+    el.nombre.hidden = !leccion.title;
+    // Los nombres largos usan letra más pequeña y la imagen cede espacio
+    const largo = (leccion.title || '').length;
+    el.tarjeta.classList.toggle('long-name', largo > 90);
+    el.tarjeta.classList.toggle('very-long-name', largo > 150);
+    el.botonHoy.hidden = esHoy;
+    document.title = `Lección ${n} · Un Curso de Milagros`;
 
-    // Guardar la lección en la dirección para poder compartirla o recargar
-    const url = new URL(location.href);
-    if (esHoy) url.searchParams.delete('leccion');
-    else url.searchParams.set('leccion', n);
-    history.replaceState(null, '', url);
-
-    audio.pause();
-    if (leccion.audio) {
-      audio.src = leccion.audio;
-      audio.hidden = false;
-    } else {
-      audio.removeAttribute('src');
-      audio.load();
-      audio.hidden = true;
-    }
-
+    // Imagen (o el número grande si todavía no hay imagen)
     if (leccion.image) {
-      imagen.src = leccion.image;
-      imagen.alt = `Imagen de la lección ${n}`;
-      imagen.hidden = false;
+      el.imagen.src = leccion.image;
+      el.imagen.alt = `Imagen de la lección ${n}`;
+      el.imagen.hidden = false;
+      el.hueco.hidden = true;
     } else {
-      imagen.removeAttribute('src');
-      imagen.hidden = true;
+      el.imagen.removeAttribute('src');
+      el.imagen.hidden = true;
+      el.huecoNumero.textContent = n;
+      el.hueco.hidden = false;
     }
 
-    mostrarMensaje(leccion.audio ? '' : 'Esta lección todavía no está disponible.');
+    // Audio
+    el.audio.pause();
+    el.notaContinuar.hidden = true;
+    if (leccion.audio) {
+      el.audio.src = leccion.audio;
+      el.audio.defaultPlaybackRate = guardado.velocidad;
+      el.audio.playbackRate = guardado.velocidad;
+      mostrarMensaje('');
+    } else {
+      el.audio.removeAttribute('src');
+      el.audio.load();
+      mostrarMensaje(cargado ? 'Esta lección todavía no está disponible.' : '');
+    }
+    pintarReproductor();
+    pintarFavorita();
+    actualizarSesionMultimedia(leccion);
   }
 
-  imagen.addEventListener('error', () => { imagen.hidden = true; });
-  audio.addEventListener('error', () => {
-    if (audio.getAttribute('src')) mostrarMensaje('No se ha podido cargar el audio de esta lección.');
+  function cambiarLeccion(n) {
+    el.tarjeta.classList.add('changing');
+    setTimeout(() => el.tarjeta.classList.remove('changing'), 180);
+    mostrar(ajustar(n));
+  }
+
+  el.imagen.addEventListener('error', () => {
+    el.imagen.hidden = true;
+    el.huecoNumero.textContent = actual;
+    el.hueco.hidden = false;
   });
 
-  botonAnterior.addEventListener('click', () => mostrar(ajustar(actual - 1)));
-  botonSiguiente.addEventListener('click', () => mostrar(ajustar(actual + 1)));
-  botonHoy.addEventListener('click', () => mostrar(leccionHoy));
+  el.anterior.addEventListener('click', () => cambiarLeccion(actual - 1));
+  el.siguiente.addEventListener('click', () => cambiarLeccion(actual + 1));
+  el.botonHoy.addEventListener('click', () => cambiarLeccion(leccionHoy));
 
-  // Flechas del teclado para cambiar de lección
+  // Deslizar a izquierda / derecha sobre la tarjeta
+  let toqueX = null, toqueY = null;
+  el.tarjeta.addEventListener('touchstart', (e) => {
+    toqueX = e.touches[0].clientX;
+    toqueY = e.touches[0].clientY;
+  }, { passive: true });
+  el.tarjeta.addEventListener('touchend', (e) => {
+    if (toqueX === null) return;
+    const dx = e.changedTouches[0].clientX - toqueX;
+    const dy = e.changedTouches[0].clientY - toqueY;
+    toqueX = null;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) cambiarLeccion(dx > 0 ? actual - 1 : actual + 1);
+  });
+
+  // Flechas del teclado
   document.addEventListener('keydown', (e) => {
-    if (e.target instanceof Element && e.target.closest('input, textarea, select')) return;
-    if (e.key === 'ArrowLeft') mostrar(ajustar(actual - 1));
-    if (e.key === 'ArrowRight') mostrar(ajustar(actual + 1));
+    if (vista !== 'hoy' || (e.target instanceof Element && e.target.closest('input, textarea, select'))) return;
+    if (e.key === 'ArrowLeft') cambiarLeccion(actual - 1);
+    if (e.key === 'ArrowRight') cambiarLeccion(actual + 1);
+    if (e.key === ' ' && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); alternarReproduccion(); }
   });
 
-  fetch('data.json')
-    .then((respuesta) => {
-      if (!respuesta.ok) throw new Error(`HTTP ${respuesta.status}`);
-      return respuesta.json();
+  // ----- Reproductor -----
+  function pintarReproductor() {
+    const hayAudio = !!el.audio.getAttribute('src');
+    const dur = el.audio.duration;
+    const pos = el.audio.currentTime;
+    const sonando = !el.audio.paused;
+    el.iconoPlay.hidden = sonando;
+    el.iconoPausa.hidden = !sonando;
+    el.play.setAttribute('aria-label', sonando ? 'Pausar' : 'Reproducir');
+    for (const b of [el.play, el.atras, el.adelante, el.barra]) b.disabled = !hayAudio;
+    el.velocidad.textContent = `${String(guardado.velocidad).replace('.', ',')}x`;
+    el.tiempo.textContent = formatoTiempo(pos);
+    el.duracion.textContent = isFinite(dur) ? formatoTiempo(dur) : '0:00';
+    if (!arrastrando) {
+      const pct = isFinite(dur) && dur > 0 ? (pos / dur) * 100 : 0;
+      el.barra.value = pct;
+      el.barra.style.setProperty('--progress', `${pct}%`);
+    }
+  }
+
+  function alternarReproduccion() {
+    if (!el.audio.getAttribute('src')) return;
+    if (el.audio.paused) {
+      el.audio.play().catch(() => mostrarMensaje('No se ha podido reproducir el audio. Inténtalo de nuevo.'));
+    } else {
+      el.audio.pause();
+    }
+  }
+
+  function saltar(segundos) {
+    if (!isFinite(el.audio.duration)) return;
+    el.audio.currentTime = Math.min(Math.max(el.audio.currentTime + segundos, 0), el.audio.duration);
+  }
+
+  function guardarPosicion() {
+    if (!el.audio.getAttribute('src') || !isFinite(el.audio.duration)) return;
+    const pos = el.audio.currentTime;
+    // Si ya está casi terminada (90 %), la próxima vez empieza desde el principio
+    if (pos > 5 && pos < el.audio.duration * 0.9) guardado.posiciones[actual] = Math.floor(pos);
+    else delete guardado.posiciones[actual];
+    guardar();
+  }
+
+  function marcarEscuchada() {
+    if (guardado.escuchadas[actual]) return;
+    const hoy = claveDia(new Date());
+    guardado.escuchadas[actual] = hoy;
+    if (!guardado.dias.includes(hoy)) guardado.dias.push(hoy);
+    guardar();
+    avisar(`Lección ${actual} completada`);
+  }
+
+  el.play.addEventListener('click', alternarReproduccion);
+  el.atras.addEventListener('click', () => saltar(-15));
+  el.adelante.addEventListener('click', () => saltar(15));
+  el.velocidad.addEventListener('click', () => {
+    guardado.velocidad = VELOCIDADES[(VELOCIDADES.indexOf(guardado.velocidad) + 1) % VELOCIDADES.length];
+    el.audio.defaultPlaybackRate = guardado.velocidad;
+    el.audio.playbackRate = guardado.velocidad;
+    guardar();
+    pintarReproductor();
+  });
+
+  el.barra.addEventListener('input', () => {
+    arrastrando = true;
+    el.barra.style.setProperty('--progress', `${el.barra.value}%`);
+    if (isFinite(el.audio.duration)) el.tiempo.textContent = formatoTiempo((el.barra.value / 100) * el.audio.duration);
+  });
+  el.barra.addEventListener('change', () => {
+    arrastrando = false;
+    if (isFinite(el.audio.duration)) el.audio.currentTime = (el.barra.value / 100) * el.audio.duration;
+  });
+
+  el.audio.addEventListener('loadedmetadata', () => {
+    // Seguir donde lo dejaste en esta lección
+    const pos = guardado.posiciones[actual];
+    if (pos && pos < el.audio.duration - 10) {
+      el.audio.currentTime = pos;
+      el.notaContinuar.hidden = false;
+    }
+    el.audio.playbackRate = guardado.velocidad;
+    pintarReproductor();
+  });
+
+  el.audio.addEventListener('timeupdate', () => {
+    pintarReproductor();
+    if (el.audio.duration && el.audio.currentTime / el.audio.duration >= 0.9) marcarEscuchada();
+    if (Date.now() - ultimoGuardado > 5000) {
+      ultimoGuardado = Date.now();
+      guardarPosicion();
+    }
+  });
+
+  el.audio.addEventListener('play', () => { el.notaContinuar.hidden = true; pintarReproductor(); });
+  el.audio.addEventListener('pause', () => { guardarPosicion(); pintarReproductor(); });
+  el.audio.addEventListener('ended', () => {
+    marcarEscuchada();
+    delete guardado.posiciones[actual];
+    guardar();
+    pintarReproductor();
+  });
+  el.audio.addEventListener('error', () => {
+    if (el.audio.getAttribute('src')) mostrarMensaje('No se ha podido cargar el audio. Revisa tu conexión.');
+  });
+
+  window.addEventListener('pagehide', guardarPosicion);
+
+  // Controles en la pantalla de bloqueo y en los auriculares
+  function actualizarSesionMultimedia(leccion) {
+    if (!('mediaSession' in navigator)) return;
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: leccion.title ? `Lección ${actual} · ${leccion.title}` : `Lección ${actual}`,
+      artist: 'Un Curso de Milagros',
+      artwork: [{ src: leccion.image || new URL('icons/icon-512.png', location.href).href, sizes: '512x512' }],
+    });
+  }
+
+  if ('mediaSession' in navigator) {
+    const acciones = {
+      play: () => el.audio.play(),
+      pause: () => el.audio.pause(),
+      seekbackward: () => saltar(-15),
+      seekforward: () => saltar(15),
+      previoustrack: () => cambiarLeccion(actual - 1),
+      nexttrack: () => cambiarLeccion(actual + 1),
+    };
+    for (const [accion, fn] of Object.entries(acciones)) {
+      try { navigator.mediaSession.setActionHandler(accion, fn); } catch { /* acción no soportada */ }
+    }
+  }
+
+  // ----- Favoritas y compartir -----
+  function pintarFavorita() {
+    const es = guardado.favoritas.includes(actual);
+    el.favorita.setAttribute('aria-pressed', String(es));
+    el.favorita.setAttribute('aria-label', es ? 'Quitar de favoritas' : 'Marcar como favorita');
+  }
+
+  el.favorita.addEventListener('click', () => {
+    const i = guardado.favoritas.indexOf(actual);
+    if (i >= 0) guardado.favoritas.splice(i, 1);
+    else guardado.favoritas.push(actual);
+    guardar();
+    pintarFavorita();
+    avisar(i >= 0 ? 'Quitada de favoritas' : 'Guardada en favoritas');
+  });
+
+  el.compartir.addEventListener('click', async () => {
+    const url = new URL(location.pathname, location.origin);
+    url.searchParams.set('leccion', actual);
+    const titulo = `Un Curso de Milagros · Lección ${actual}`;
+    const nombre = datos[actual]?.title;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: titulo, text: nombre ? `${titulo}: ${nombre}` : titulo, url: url.href });
+      } catch { /* cancelado */ }
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(url.href);
+      avisar('Enlace copiado');
+    } catch {
+      avisar('No se ha podido copiar el enlace');
+    }
+  });
+
+  // ----- Pestañas -----
+  const pestanas = document.querySelectorAll('.tab');
+  function cambiarVista(nueva) {
+    vista = nueva;
+    for (const t of pestanas) {
+      if (t.dataset.view === nueva) t.setAttribute('aria-current', 'page');
+      else t.removeAttribute('aria-current');
+    }
+    for (const v of ['hoy', 'lecciones', 'progreso']) $(`view-${v}`).hidden = v !== nueva;
+    el.compartir.hidden = nueva !== 'hoy';
+    window.scrollTo(0, 0);
+    if (nueva === 'lecciones') pintarRejilla(); // centra la lección de hoy
+    if (nueva === 'progreso') pintarProgreso();
+  }
+  for (const t of pestanas) t.addEventListener('click', () => cambiarVista(t.dataset.view));
+
+  function pintarRejilla() {
+    el.rejilla.replaceChildren();
+    for (let mes = 0; mes < 12; mes++) {
+      const primera = diaDelAnio(mes, 1);
+      const ultima = mes === 11 ? TOTAL_LECCIONES : diaDelAnio(mes + 1, 1) - 1;
+      const bloque = document.createElement('section');
+      bloque.className = 'month';
+      const titulo = document.createElement('h3');
+      titulo.className = 'month-title';
+      titulo.textContent = MESES[mes];
+      const rejilla = document.createElement('div');
+      rejilla.className = 'month-grid';
+      for (let n = primera; n <= ultima; n++) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'day';
+        b.textContent = n;
+        const estados = [];
+        if (n === leccionHoy) { b.classList.add('today'); estados.push('hoy'); }
+        if (guardado.escuchadas[n]) { b.classList.add('done'); estados.push('escuchada'); }
+        if (guardado.favoritas.includes(n)) { b.classList.add('fav'); estados.push('favorita'); }
+        b.setAttribute('aria-label', `Lección ${n}${estados.length ? ', ' + estados.join(', ') : ''}`);
+        b.addEventListener('click', () => { mostrar(n); cambiarVista('hoy'); });
+        rejilla.append(b);
+      }
+      bloque.append(titulo, rejilla);
+      el.rejilla.append(bloque);
+    }
+    el.rejilla.querySelector('.today')?.scrollIntoView({ block: 'center' });
+  }
+
+  function pintarProgreso() {
+    const escuchadas = Object.keys(guardado.escuchadas).length;
+    const { actual: racha, mejor } = rachas();
+    $('statListened').textContent = escuchadas;
+    $('statStreak').textContent = racha;
+    $('statBest').textContent = mejor;
+    $('statFavs').textContent = guardado.favoritas.length;
+    const pct = Math.round((escuchadas / TOTAL_LECCIONES) * 100);
+    $('progressPercent').textContent = `${pct} %`;
+    $('progressFill').style.width = `${pct}%`;
+
+    el.listaFavs.replaceChildren();
+    for (const n of [...guardado.favoritas].sort((a, b) => a - b)) {
+      const li = document.createElement('li');
+      const b = document.createElement('button');
+      b.type = 'button';
+      const numero = document.createElement('span');
+      numero.className = 'fav-number';
+      numero.textContent = `Lección ${n}`;
+      b.append(numero);
+      if (datos[n]?.title) {
+        const nombre = document.createElement('span');
+        nombre.className = 'fav-name';
+        nombre.textContent = datos[n].title;
+        b.append(nombre);
+      }
+      b.addEventListener('click', () => { mostrar(n); cambiarVista('hoy'); });
+      li.append(b);
+      el.listaFavs.append(li);
+    }
+    el.sinFavs.hidden = guardado.favoritas.length > 0;
+  }
+
+  // ----- Cambio de día con la app abierta o en segundo plano -----
+  function comprobarDia() {
+    pintarCabecera();
+    const nueva = leccionDeFecha(new Date());
+    if (nueva === leccionHoy) return;
+    const estabaEnHoy = actual === leccionHoy;
+    leccionHoy = nueva;
+    // Si estabas en la lección del día y no está sonando nada, pasa a la nueva
+    if (estabaEnHoy && el.audio.paused) {
+      mostrar(leccionHoy);
+    } else {
+      el.botonHoy.hidden = actual === leccionHoy;
+      el.fecha.textContent = actual === leccionHoy ? 'Lección de hoy' : `Lección del ${textoFecha(fechaDeLeccion(actual), false)}`;
+    }
+    if (vista === 'lecciones') pintarRejilla();
+  }
+
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) comprobarDia(); });
+  window.addEventListener('focus', comprobarDia);
+  window.addEventListener('pageshow', comprobarDia);
+  setInterval(comprobarDia, 60000);
+
+  // ----- Arranque -----
+  pintarCabecera();
+  mostrar(actual); // número y fecha al instante; imagen y audio en cuanto llegan los datos
+
+  fetch('data.json', { cache: 'no-cache' })
+    .then((r) => {
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return r.json();
     })
     .then((json) => {
       datos = json;
+      cargado = true;
+      comprobarDia();
       mostrar(actual);
     })
     .catch((error) => {
       console.error('Error al cargar data.json:', error);
-      titulo.textContent = `Lección ${actual}`;
-      audio.hidden = true;
-      imagen.hidden = true;
-      mostrarMensaje('No se han podido cargar las lecciones. Inténtalo de nuevo más tarde.');
+      mostrarMensaje('No se han podido cargar las lecciones. Revisa tu conexión e inténtalo de nuevo.');
     });
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js').catch((e) => console.warn('Service worker no registrado:', e));
+  }
 });
