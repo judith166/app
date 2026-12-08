@@ -486,6 +486,117 @@ document.addEventListener('DOMContentLoaded', () => {
   window.addEventListener('pageshow', comprobarDia);
   setInterval(comprobarDia, 60000);
 
+  // ----- Aviso diario (notificaciones) -----
+  // Clave pública de la app ante el servicio de notificaciones. La privada está
+  // guardada como secreto en GitHub y la usa la tarea .github/workflows/aviso-diario.yml.
+  const CLAVE_PUBLICA_AVISOS = 'BFm5duGL587rwjXdPo5mBzNxPvS0rkP2sHSHfPwW4KQlQz1mp8wCE6RjMtrtF7EC0QiZ3gp8hRwmxwdpCg_zpcU';
+  const aviso = {
+    estado: $('reminderStatus'), boton: $('reminderButton'), bloqueCodigo: $('reminderCode'),
+    codigo: $('reminderCodeText'), copiar: $('copyCodeButton'),
+    probar: $('testReminderButton'), desactivar: $('disableReminderButton'),
+  };
+  const avisosPosibles = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+
+  function claveABytes(base64url) {
+    const relleno = '='.repeat((4 - (base64url.length % 4)) % 4);
+    const binario = atob((base64url + relleno).replace(/-/g, '+').replace(/_/g, '/'));
+    return Uint8Array.from(binario, (c) => c.charCodeAt(0));
+  }
+
+  async function pintarAviso() {
+    aviso.boton.hidden = false;
+    aviso.bloqueCodigo.hidden = true;
+    aviso.probar.hidden = true;
+    aviso.desactivar.hidden = true;
+    if (!avisosPosibles) {
+      aviso.estado.textContent = 'Este navegador no permite notificaciones. Instala la app desde Chrome para activarlas.';
+      aviso.boton.hidden = true;
+      return;
+    }
+    if (Notification.permission === 'denied') {
+      aviso.estado.textContent = 'Las notificaciones están bloqueadas. Actívalas en Ajustes del móvil → Aplicaciones → UCDM diario → Notificaciones.';
+      aviso.boton.hidden = true;
+      return;
+    }
+    const registro = await navigator.serviceWorker.ready;
+    const suscripcion = await registro.pushManager.getSubscription();
+    if (suscripcion) {
+      aviso.estado.textContent = 'Aviso diario activado en este móvil.';
+      aviso.boton.hidden = true;
+      aviso.codigo.value = JSON.stringify(suscripcion);
+      aviso.bloqueCodigo.hidden = false;
+      aviso.probar.hidden = false;
+      aviso.desactivar.hidden = false;
+    } else {
+      aviso.estado.textContent = '';
+    }
+  }
+
+  aviso.boton.addEventListener('click', async () => {
+    try {
+      const permiso = await Notification.requestPermission();
+      if (permiso !== 'granted') {
+        await pintarAviso();
+        if (permiso === 'default') aviso.estado.textContent = 'Necesitas permitir las notificaciones para recibir el aviso.';
+        return;
+      }
+      const registro = await navigator.serviceWorker.ready;
+      await registro.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: claveABytes(CLAVE_PUBLICA_AVISOS),
+      });
+      await pintarAviso();
+      avisar('Notificaciones permitidas');
+    } catch (error) {
+      console.error('No se pudo activar el aviso:', error);
+      aviso.estado.textContent = 'No se ha podido activar el aviso. Comprueba tu conexión e inténtalo de nuevo.';
+    }
+  });
+
+  aviso.copiar.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(aviso.codigo.value);
+      avisar('Código copiado');
+    } catch {
+      aviso.codigo.select();
+      avisar('Mantén pulsado el código para copiarlo');
+    }
+  });
+
+  aviso.probar.addEventListener('click', async () => {
+    const registro = await navigator.serviceWorker.ready;
+    const leccion = datos[leccionHoy] || {};
+    await registro.showNotification(`Lección ${leccionHoy} · Un Curso de Milagros`, {
+      body: leccion.title || 'Abre la app para escuchar la lección del día.',
+      icon: 'icons/icon-192.png',
+      badge: 'icons/badge-96.png',
+      tag: 'leccion-del-dia',
+      data: { url: './' },
+    });
+  });
+
+  aviso.desactivar.addEventListener('click', async () => {
+    const registro = await navigator.serviceWorker.ready;
+    const suscripcion = await registro.pushManager.getSubscription();
+    if (suscripcion) await suscripcion.unsubscribe();
+    await pintarAviso();
+    avisar('Aviso diario desactivado');
+  });
+
+  // Al tocar la notificación con la app ya abierta: ir a la lección de hoy
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('message', (evento) => {
+      if (evento.data?.tipo === 'ir-a-hoy') {
+        comprobarDia();
+        mostrar(leccionHoy);
+        cambiarVista('hoy');
+      }
+    });
+  }
+
+  if (avisosPosibles) pintarAviso().catch(() => {});
+  else pintarAviso();
+
   // ----- Arranque -----
   pintarCabecera();
   mostrar(actual); // número y fecha al instante; imagen y audio en cuanto llegan los datos

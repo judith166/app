@@ -1,0 +1,51 @@
+# Envía cada mañana a las 8:30 (hora de España) la notificación con la lección del día.
+# Hay dos horarios porque GitHub usa la hora UTC: el script solo envía el que toca según
+# sea horario de verano o de invierno. GitHub puede retrasar unos minutos las tareas programadas.
+name: Aviso diario
+
+on:
+  schedule:
+    - cron: '30 6 * * *'   # 8:30 en España con horario de verano (UTC+2)
+    - cron: '30 7 * * *'   # 8:30 en España con horario de invierno (UTC+1)
+  workflow_dispatch:       # para enviar un aviso de prueba a mano desde GitHub
+
+permissions:
+  contents: write
+
+jobs:
+  aviso:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Instalar la librería de notificaciones
+        run: npm install --no-save --no-package-lock web-push@3.6.7
+
+      - name: Enviar el aviso de la lección del día
+        run: node scripts/enviar-aviso.js
+        env:
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          PUSH_SUBSCRIPTIONS: ${{ secrets.PUSH_SUBSCRIPTIONS }}
+          CRON: ${{ github.event.schedule }}
+
+      # GitHub desactiva las tareas programadas si el repositorio pasa 60 días sin cambios.
+      # Si el último cambio tiene más de 50 días, se hace uno vacío para que el aviso siga funcionando.
+      - name: Mantener activa la tarea
+        if: github.event_name == 'schedule'
+        run: |
+          ultimo=$(git log -1 --format=%ct)
+          ahora=$(date +%s)
+          if [ $(( (ahora - ultimo) / 86400 )) -ge 50 ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit --allow-empty -m "Mantener activo el aviso diario"
+            git push
+          else
+            echo "Último cambio hace menos de 50 días: no hace falta nada."
+          fi
