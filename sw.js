@@ -3,12 +3,12 @@
 // la copia guardada si no hay conexión. Así nunca se queda con datos viejos.
 // La lección del día la calcula script.js con la fecha del móvil, no la guarda aquí.
 
-const CACHE = 'ucdm-diario-v3';
+const CACHE = 'ucdm-diario-v4';
 const ARCHIVOS = [
   './',
   'index.html',
-  'style.css?v=3',
-  'script.js?v=3',
+  'style.css?v=4',
+  'script.js?v=4',
   'data.json',
   'manifest.webmanifest',
   'icons/icon-192.png',
