@@ -162,10 +162,7 @@ document.addEventListener('DOMContentLoaded', () => {
     el.fecha.textContent = esHoy ? 'Lección de hoy' : `Lección del ${textoFecha(fechaDeLeccion(n), false)}`;
     el.nombre.textContent = leccion.title || '';
     el.nombre.hidden = !leccion.title;
-    // Los nombres largos usan letra más pequeña y la imagen cede espacio
-    const largo = (leccion.title || '').length;
-    el.tarjeta.classList.toggle('long-name', largo > 90);
-    el.tarjeta.classList.toggle('very-long-name', largo > 150);
+    ajustarNombre();
     el.botonHoy.hidden = esHoy;
     document.title = `Lección ${n} · Un Curso de Milagros`;
 
@@ -199,6 +196,23 @@ document.addEventListener('DOMContentLoaded', () => {
     pintarFavorita();
     actualizarSesionMultimedia(leccion);
   }
+
+  // La tarjeta mide siempre lo mismo: si el nombre no cabe en su caja de 3 líneas,
+  // se reduce la letra poco a poco hasta que quepa.
+  function ajustarNombre() {
+    const caja = el.nombre;
+    caja.style.fontSize = '';
+    caja.style.lineHeight = '';
+    if (!caja.clientHeight) return; // la pestaña Hoy no está visible
+    let tam = 1.2;
+    while (caja.scrollHeight > caja.clientHeight + 1 && tam > 0.78) {
+      tam = Math.round((tam - 0.04) * 100) / 100;
+      caja.style.fontSize = `${tam}rem`;
+      if (tam < 1) caja.style.lineHeight = '1.32';
+    }
+  }
+  window.addEventListener('resize', ajustarNombre);
+  if (document.fonts) document.fonts.ready.then(ajustarNombre);
 
   function cambiarLeccion(n) {
     el.tarjeta.classList.add('changing');
@@ -553,6 +567,7 @@ document.addEventListener('DOMContentLoaded', () => {
       else t.removeAttribute('aria-current');
     }
     for (const v of ['hoy', 'lecciones', 'progreso']) $(`view-${v}`).hidden = v !== nueva;
+    if (nueva === 'hoy') ajustarNombre();
     window.scrollTo(0, 0);
     if (nueva === 'lecciones') pintarRejilla(); // centra la lección de hoy
     if (nueva === 'progreso') pintarProgreso();

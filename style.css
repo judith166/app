@@ -14,6 +14,8 @@
   --border: rgba(36, 33, 47, 0.08);
   --shadow: 0 1px 2px rgba(36, 33, 47, 0.06), 0 8px 24px rgba(36, 33, 47, 0.06);
   --tabbar-h: 64px;
+  --media-h: 39vh;
+  --media-h: 39dvh;
   --serif: "Playfair Display", Georgia, serif;
   --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   color-scheme: light dark;
@@ -163,8 +165,7 @@ svg text {
 #dailyImage {
   display: block;
   width: 100%;
-  max-height: 39vh;
-  max-height: 39dvh;
+  height: var(--media-h);
   object-fit: cover;
   object-position: center 30%;
   cursor: zoom-in;
@@ -246,8 +247,7 @@ svg text {
   display: flex;
   align-items: center;
   justify-content: center;
-  aspect-ratio: 4 / 3;
-  max-height: 34vh;
+  height: var(--media-h);
   width: 100%;
   background: var(--accent-soft);
   color: var(--accent-text);
@@ -286,8 +286,15 @@ svg text {
   color: var(--text-2);
 }
 
+/* El nombre ocupa siempre el mismo alto (3 líneas): los nombres largos
+   reducen la letra (script.js) para que la tarjeta no cambie de tamaño. */
 .lesson-name {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: calc(3 * 1.4 * 1.2rem);
   margin: 8px 0 0;
+  overflow: hidden;
   font-family: var(--serif);
   font-size: 1.2rem;
   font-style: italic;
@@ -295,13 +302,25 @@ svg text {
   line-height: 1.4;
 }
 
-.long-name .lesson-name { font-size: 1.05rem; }
-.long-name #dailyImage { max-height: 32vh; max-height: 32dvh; }
-.long-name .image-placeholder { max-height: 20vh; }
+.lesson-name[hidden] { display: flex; visibility: hidden; }
 
-.very-long-name .lesson-name { font-size: 0.95rem; line-height: 1.35; }
-.very-long-name #dailyImage { max-height: 26vh; max-height: 26dvh; }
-.very-long-name .image-placeholder { max-height: 14vh; font-size: 3rem; }
+/* "Volver a la lección de hoy" va encima de la imagen: no cambia el tamaño de la tarjeta */
+#todayButton {
+  position: absolute;
+  z-index: 1;
+  top: 12px;
+  left: 50%;
+  margin: 0;
+  border: 0;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 2px 10px rgba(36, 33, 47, 0.18);
+  color: #3C3489;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+#todayButton[hidden] { display: none; }
+#todayButton:hover { background: #FFFFFF; }
 
 .pill-button {
   margin-top: 12px;
@@ -647,8 +666,7 @@ svg text {
 
 /* ---------- Pantallas pequeñas en altura ---------- */
 @media (max-height: 700px) {
-  #dailyImage { max-height: 30vh; }
-  .image-placeholder { max-height: 26vh; }
+  :root { --media-h: 30vh; --media-h: 30dvh; }
   .play-button { width: 58px; height: 58px; }
 }
 
